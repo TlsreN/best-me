@@ -64,6 +64,16 @@ body::before {
 .head .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .head .right { display: flex; align-items: center; gap: 8px; }
 
+/* 健康数据未导提示 */
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--accent-bg); color: var(--accent); border-radius: 14px; padding: 10px 14px; font-size: 12px; }
+.notice b { font-weight: 650; }
+.notice span { opacity: .75; }
+.notice.tap:active { opacity: .7; }
+
+/* 缺口柱状图 */
+.def-plot { background: #FAFAFB; border-radius: 12px; padding: 6px 8px; }
+.def-plot svg { width: 100%; height: 56px; display: block; }
+
 .card {
   background: var(--card);
   border-radius: var(--radius);

@@ -247,6 +247,37 @@
   }
 
   /* ---------------- 数据 ---------------- */
+  /* ---- 缺口文案与柱状图 ---- */
+  function deficitText(kcal) {
+    if (kcal === null || kcal === undefined) return '—';
+    return kcal >= 0 ? '缺口 ' + n0(kcal) + ' kcal/天' : '盈余 ' + n0(-kcal) + ' kcal/天';
+  }
+
+  function deficitTotalText(kcal) {
+    if (kcal === null || kcal === undefined) return '—';
+    return kcal >= 0 ? '缺口 ' + n0(kcal) + ' kcal' : '盈余 ' + n0(-kcal) + ' kcal';
+  }
+
+  function deficitBars(series) {
+    var H = 56, W = 300, gap = 2;
+    var bw = (W - gap * (series.length - 1)) / series.length;
+    var maxAbs = 1;
+    series.forEach(function (p) { if (p.kcal !== null) maxAbs = Math.max(maxAbs, Math.abs(p.kcal)); });
+    var base = Math.round(H * 0.62);
+    var bars = '';
+    series.forEach(function (p, i) {
+      if (p.kcal === null) return;
+      var h = Math.max(1, Math.round(Math.abs(p.kcal) / maxAbs * (p.kcal >= 0 ? base - 2 : H - base - 2)));
+      var y = p.kcal >= 0 ? base - h : base;
+      var x = i * (bw + gap);
+      bars += '<rect x="' + x.toFixed(1) + '" y="' + y + '" width="' + bw.toFixed(1) + '" height="' + h + '" rx="1.5" fill="' +
+        (p.kcal >= 0 ? '#2F855A' : '#C2861F') + '" data-act="deficit-day" data-date="' + p.key + '">' +
+        '<title>' + p.key + ' ' + (p.kcal >= 0 ? '缺口 ' : '盈余 ') + Math.abs(p.kcal) + ' kcal</title></rect>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+      '<line x1="0" y1="' + base + '" x2="' + W + '" y2="' + base + '" stroke="#E4E4E8" stroke-width="1"/>' + bars + '</svg>';
+  }
+
   function viewData() {
     var y = calMonth.getFullYear(), mo = calMonth.getMonth();
     var first = new Date(y, mo, 1);
@@ -288,16 +319,35 @@
 
     var burnInfo = S.burnTotalOf(sel, state.plan);
     var balance = Math.round(selT.kcal - burnInfo.total);
+    var def7 = S.deficitSummary(state, selDate, 7);
+    var def30 = S.deficitSummary(state, selDate, 30);
+    var defSeries = S.deficitSeries(state, selDate, 30);
+    var impAge = S.healthImportAge(state);
+    var needImport = impAge === null || impAge >= 3;
+    var noticeHtml = needImport
+      ? '<div class="notice tap" data-act="health"><b>健康数据' + (impAge === null ? '还没导入过' : '已 ' + impAge + ' 天没导') + '</b><span>点此补齐 ›</span></div>'
+      : '';
     var burnCardHtml = '<section class="card">' +
       '<div class="card-t"><b>消耗与结余</b><span class="more">' + (burnInfo.source === 'health' ? '来自健康' : '按方案估算') + '</span></div>' +
       '<div class="rows">' +
         '<div class="row"><span class="k">摄入</span><span class="v"><b>' + n0(selT.kcal) + '</b> kcal</span></div>' +
         '<div class="row"><span class="k">消耗</span><span class="v"><b>' + n0(burnInfo.total) + '</b> kcal</span></div>' +
         '<div class="row"><span class="k">结余</span><span class="v"><b>' + (balance >= 0 ? '+' : '') + n0(balance) + '</b> kcal</span></div>' +
+        '<div class="row"><span class="k">近 7 天平均</span><span class="v"><b>' + deficitText(def7.avg) + '</b></span></div>' +
       '</div>' +
       (sel && sel.health
         ? '<div class="hint">活动 ' + n0(sel.health.active) + ' · 静息 ' + n0(sel.health.resting) + ' · 步数 ' + n0(sel.health.steps) + ' · 运动 ' + n0(sel.health.workoutMin) + ' 分钟</div>'
         : '<div class="hint">这一天还没有健康数据。去「身体 → 设置 → 健康数据导入」。</div>') +
+      '</section>';
+
+    var deficitCardHtml = '<section class="card">' +
+      '<div class="card-t"><b>缺口趋势 · 近 30 天</b><span class="more">绿=缺口 · 橙=盈余</span></div>' +
+      '<div class="def-plot">' + deficitBars(defSeries) + '</div>' +
+      '<div class="rows" style="margin-top:8px">' +
+        '<div class="row"><span class="k">近 7 天平均</span><span class="v"><b>' + deficitText(def7.avg) + '</b></span></div>' +
+        '<div class="row"><span class="k">近 30 天累计</span><span class="v"><b>' + deficitTotalText(def30.total) + '</b></span></div>' +
+      '</div>' +
+      '<div class="hint">只统计有吃饭记录的天；没健康数据的天按方案估算。点柱子可跳到那天。</div>' +
       '</section>';
 
     var mealRows = S.MEALS.map(function (m) {
@@ -309,6 +359,7 @@
 
     return '<div class="page">' +
       '<div class="head"><div><h1>数据</h1><div class="sub">每日达标 · 当天明细</div></div></div>' +
+      noticeHtml +
 
       '<section class="card">' +
         '<div class="card-t"><b>' + y + ' 年 ' + (mo + 1) + ' 月</b>' +
@@ -332,6 +383,7 @@
       '</section>' +
 
       burnCardHtml +
+      deficitCardHtml +
       '<section class="card">' +
         '<div class="card-t"><b>' + S.dayLabel(selDate) + ' · 吃了什么</b></div>' +
         '<div class="rows">' + mealRows + '</div>' +
@@ -865,24 +917,36 @@
   }
 
   function openHealth() {
+    var age = S.healthImportAge(state);
+    var last = age === null ? '还没导入过'
+      : (age <= 0 ? '今天导过' : age + ' 天前导过');
     openSheet('健康数据导入', '' +
       '<div class="fields">' +
-        '<div class="hint">用 iOS「快捷指令」把健康数据导出成一行文本，贴进来或存成文件导入。格式：<br>' +
-        '<code>日期,活动能量,静息能量,步数,运动分钟</code><br>例如 <code>2026-11-13,412,1480,8342,35</code></div>' +
-        '<label class="field">粘贴文本<textarea id="h-text" rows="5" style="font:12px/1.5 ui-monospace,Menlo,monospace" placeholder="2026-11-13,412,1480,8342,35"></textarea></label>' +
-        '<button class="primary" data-act="health-import">导入粘贴的内容</button>' +
-        '<button class="ghost" data-act="health-file">从文件导入（可多选）</button>' +
-        '<div class="hint">导入后，这一天会用健康的「活动+静息」作为总消耗，替代方案估算。</div>' +
+        '<div class="hint">上次导入：<b>' + last + '</b>。' +
+        '快捷指令每天往 iCloud Drive 的 <code>health.csv</code> 追加一行；想起来时选这个文件，一次补齐全部日期。' +
+        '格式：<code>日期,活动能量,静息能量,步数,运动分钟</code></div>' +
+        '<button class="primary" data-act="health-file">选择 CSV 文件（可多选）</button>' +
+        '<label class="field">或粘贴文本<textarea id="h-text" rows="4" style="font:12px/1.5 ui-monospace,Menlo,monospace" placeholder="2026-11-13,412,1480,8342,35"></textarea></label>' +
+        '<button class="ghost" data-act="health-import">导入粘贴的内容</button>' +
+        '<div class="hint">按日期覆盖，重复导入不叠加；导入后这些天用「活动+静息」作为总消耗。</div>' +
       '</div>');
   }
 
   function importHealthText(text) {
     var rows = S.parseHealth(text);
     if (!rows.length) { alert('没认出有效数据，检查格式'); return; }
-    var n = S.applyHealth(state, rows);
+    var lines = String(text).split(/\r?\n/).filter(function (l) {
+      l = l.trim();
+      return l && !/^date/i.test(l) && l.charAt(0) !== '#';
+    }).length;
+    var skipped = Math.max(0, lines - rows.length);
+    var stats = S.importHealth(state, rows);
+    var dates = rows.map(function (r) { return r.date; }).sort();
     persist();
     closeSheet();
-    alert('导入 ' + n + ' 天健康数据');
+    alert('新增 ' + stats.added + ' 天 · 更新 ' + stats.updated + ' 天' +
+      (skipped ? ' · 跳过 ' + skipped + ' 行' : '') +
+      '\n覆盖 ' + dates[0] + ' ~ ' + dates[dates.length - 1]);
   }
 
   function openBackup() {
@@ -1188,6 +1252,13 @@
       case 'cal-prev': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); render(); break;
       case 'cal-next': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); render(); break;
       case 'cal-day': selDate = el.dataset.date; cursor = selDate; render(); break;
+      case 'deficit-day': {
+        selDate = el.dataset.date;
+        cursor = selDate;
+        calMonth = S.parseKey(selDate);
+        render();
+        break;
+      }
       case 'open-day': view = 'today'; cursor = selDate; render(); break;
 
       case 'plan': openPlan(); break;

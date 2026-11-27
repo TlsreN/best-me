@@ -4,7 +4,7 @@
 
   var KEY = 'zghd.v4';
   var LEGACY = ['zghd.v3', 'zghd.v2', 'zghd.v1'];
-  var VERSION = '0.12.0';
+  var VERSION = '0.13.0';
 
   var MEALS = [
     { id: 'breakfast', name: '早饭' },
@@ -66,7 +66,7 @@
   }
 
   function emptyState() {
-    return { schemaVersion: 4, plan: defaultPlan(), foods: [], days: {}, lastBackupAt: null };
+    return { schemaVersion: 4, plan: defaultPlan(), foods: [], days: {}, lastBackupAt: null, healthImportedAt: null };
   }
 
   /* ---------- 日期 ---------- */
@@ -530,7 +530,7 @@
       d.meals = meals;
       days[k] = d;
     });
-    return { schemaVersion: 4, plan: s.plan || {}, foods: s.foods || [], days: days, lastBackupAt: s.lastBackupAt || null };
+    return { schemaVersion: 4, plan: s.plan || {}, foods: s.foods || [], days: days, lastBackupAt: s.lastBackupAt || null, healthImportedAt: s.healthImportedAt || null };
   }
 
   function normalizeItems(items, mealKey) {
@@ -598,7 +598,8 @@
       plan: p,
       foods: normalizeFoods(s.foods),
       days: days,
-      lastBackupAt: s.lastBackupAt || null
+      lastBackupAt: s.lastBackupAt || null,
+      healthImportedAt: s.healthImportedAt || null
     };
   }
 
@@ -631,6 +632,29 @@
     return n;
   }
 
+  /* 批量导入：按日期覆盖，返回新增/更新天数 */
+  function importHealth(state, rows) {
+    var added = 0, updated = 0;
+    (rows || []).forEach(function (r) {
+      if (!r || !r.date) return;
+      var d = state.days[r.date];
+      if (!d) d = state.days[r.date] = newDay();
+      if (d.health) updated++; else added++;
+      d.health = { active: r.active, resting: r.resting, steps: r.steps, workoutMin: r.workoutMin };
+    });
+    state.healthImportedAt = new Date().toISOString();
+    return { added: added, updated: updated, total: added + updated };
+  }
+
+  /* 距上次导入多少天；从没导过返回 null */
+  function healthImportAge(state, nowMs) {
+    if (!state || !state.healthImportedAt) return null;
+    var t = new Date(state.healthImportedAt).getTime();
+    if (!isFinite(t)) return null;
+    var now = (nowMs === undefined || nowMs === null) ? Date.now() : nowMs;
+    return Math.max(0, Math.floor((now - t) / 86400000));
+  }
+
   /* 某天总消耗：有健康数据用健康的，没有就用估算 */
   function burnTotalOf(day, plan) {
     if (day && day.health && (day.health.active || day.health.resting)) {
@@ -639,6 +663,34 @@
       return { total: Math.round(nz(day.health.active) + resting), source: 'health' };
     }
     return { total: Math.round(noExerciseKcal(plan) + burnOf(day, plan).total), source: 'estimate' };
+  }
+
+  /* 每日缺口 = 总消耗 − 摄入；正数是缺口，负数是盈余；没吃没记返回 null */
+  function deficitOf(day, plan) {
+    if (!day) return null;
+    var intake = dayTotals(day).kcal;
+    if (!intake) return null;
+    var b = burnTotalOf(day, plan);
+    return { kcal: Math.round(b.total - intake), source: b.source };
+  }
+
+  /* 近 N 天缺口序列（时间正序），没数据的天为 null */
+  function deficitSeries(state, endKey, span) {
+    span = span || 30;
+    var out = [];
+    for (var i = span - 1; i >= 0; i--) {
+      var k = addDays(endKey, -i);
+      var r = deficitOf(state.days[k], state.plan);
+      out.push({ key: k, kcal: r ? r.kcal : null, source: r ? r.source : null });
+    }
+    return out;
+  }
+
+  function deficitSummary(state, endKey, span) {
+    var s = deficitSeries(state, endKey, span || 7);
+    var sum = 0, n = 0;
+    s.forEach(function (p) { if (p.kcal !== null) { sum += p.kcal; n++; } });
+    return { avg: n ? Math.round(sum / n) : null, total: n ? Math.round(sum) : null, days: n, span: span || 7 };
   }
 
   /* 合并导入：只覆盖传入的那些天，其余原样保留 */
@@ -667,6 +719,10 @@
       if (!outFoods.some(function (x) { return x && x.id === f.id; })) outFoods.push(f);
     });
     out.foods = outFoods;
+    /* 导入时间取较新的那个 */
+    if (inc.healthImportedAt && (!out.healthImportedAt || inc.healthImportedAt > out.healthImportedAt)) {
+      out.healthImportedAt = inc.healthImportedAt;
+    }
     return normalize(out);
   }
 
@@ -730,6 +786,8 @@
     tempItem: tempItem, foodFromItem: foodFromItem,
     kjToKcal: kjToKcal, kcalToKj: kcalToKj,
     ma7: ma7, trend: trend, toCsv: toCsv, r1: r1,
-    parseHealth: parseHealth, applyHealth: applyHealth, burnTotalOf: burnTotalOf, mergeState: mergeState
+    parseHealth: parseHealth, applyHealth: applyHealth, importHealth: importHealth, healthImportAge: healthImportAge,
+    burnTotalOf: burnTotalOf, deficitOf: deficitOf, deficitSeries: deficitSeries, deficitSummary: deficitSummary,
+    mergeState: mergeState
   };
 })(typeof window !== 'undefined' ? window : globalThis);
