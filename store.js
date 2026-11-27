@@ -4,7 +4,7 @@
 
   var KEY = 'zghd.v4';
   var LEGACY = ['zghd.v3', 'zghd.v2', 'zghd.v1'];
-  var VERSION = '0.13.1';
+  var VERSION = '0.13.2';
 
   var MEALS = [
     { id: 'breakfast', name: '早饭' },
@@ -665,13 +665,19 @@
     return { total: Math.round(noExerciseKcal(plan) + burnOf(day, plan).total), source: 'estimate' };
   }
 
-  /* 每日缺口 = 总消耗 − 摄入；正数是缺口，负数是盈余；没吃没记返回 null */
-  function deficitOf(day, plan) {
+  /* 每日结余 = 摄入 − 总消耗；正数是盈余，负数是缺口；没吃没记返回 null */
+  function dayBalance(day, plan) {
     if (!day) return null;
     var intake = dayTotals(day).kcal;
     if (!intake) return null;
     var b = burnTotalOf(day, plan);
-    return { kcal: Math.round(b.total - intake), source: b.source };
+    return { intake: intake, burn: b.total, balance: Math.round(intake - b.total), source: b.source };
+  }
+
+  /* 每日缺口 = 总消耗 − 摄入，就是结余的相反数 */
+  function deficitOf(day, plan) {
+    var r = dayBalance(day, plan);
+    return r ? { kcal: -r.balance, source: r.source } : null;
   }
 
   /* 近 N 天缺口序列（时间正序），没数据的天为 null */
@@ -787,7 +793,7 @@
     kjToKcal: kjToKcal, kcalToKj: kcalToKj,
     ma7: ma7, trend: trend, toCsv: toCsv, r1: r1,
     parseHealth: parseHealth, applyHealth: applyHealth, importHealth: importHealth, healthImportAge: healthImportAge,
-    burnTotalOf: burnTotalOf, deficitOf: deficitOf, deficitSeries: deficitSeries, deficitSummary: deficitSummary,
+    burnTotalOf: burnTotalOf, dayBalance: dayBalance, deficitOf: deficitOf, deficitSeries: deficitSeries, deficitSummary: deficitSummary,
     mergeState: mergeState
   };
 })(typeof window !== 'undefined' ? window : globalThis);

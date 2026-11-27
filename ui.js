@@ -278,6 +278,48 @@
       '<line x1="0" y1="' + base + '" x2="' + W + '" y2="' + base + '" stroke="#E4E4E8" stroke-width="1"/>' + bars + '</svg>';
   }
 
+  /* ---- 每日结余明细 ---- */
+  function balanceText(kcal, perDay) {
+    if (kcal === null || kcal === undefined) return '—';
+    var unit = perDay ? ' kcal/天' : ' kcal';
+    if (kcal === 0) return '持平';
+    return kcal > 0 ? '盈余 +' + n0(kcal) + unit : '缺口 ' + n0(-kcal) + unit;
+  }
+
+  function openDeficitDetail() {
+    var d7 = S.deficitSummary(state, S.todayKey(), 7);
+    var d30 = S.deficitSummary(state, S.todayKey(), 30);
+    var rows = '';
+    for (var i = 0; i < 30; i++) {
+      var k = S.addDays(S.todayKey(), -i);
+      var b = S.dayBalance(state.days[k], state.plan);
+      var dt = S.parseKey(k);
+      var w = '日一二三四五六'[dt.getDay()];
+      var lab = (dt.getMonth() + 1) + '/' + dt.getDate() + ' 周' + w;
+      var amt, cls;
+      if (b) {
+        var v = b.balance;
+        amt = (v > 0 ? '+' : (v < 0 ? '−' : '')) + n0(Math.abs(v));
+        cls = v > 0 ? 'pos' : (v < 0 ? 'neg' : '');
+      } else {
+        amt = '—';
+        cls = 'none';
+      }
+      rows += '<div class="list-item bet-item" data-act="def-day" data-date="' + k + '">' +
+        '<div class="nm">' + lab + '<small>' + (b ? '摄入 ' + n0(b.intake) + ' · 消耗 ' + n0(b.burn) : '没有记录') + '</small></div>' +
+        '<div class="amt ' + cls + '">' + amt + '<small>kcal</small></div>' +
+      '</div>';
+    }
+    openSheet('每日结余', '<div class="fields">' +
+      '<div class="def-sum">' +
+        '<div><b>近 7 天平均</b><span>' + balanceText(d7.avg === null ? null : -d7.avg, true) + '</span></div>' +
+        '<div><b>近 30 天累计</b><span>' + balanceText(d30.total === null ? null : -d30.total, false) + '</span></div>' +
+      '</div>' +
+      '<div class="bet-list">' + rows + '</div>' +
+      '<div class="hint">结余 = 摄入 − 消耗；绿色是缺口、橙色是盈余。点某天跳到那天。</div>' +
+    '</div>');
+  }
+
   function viewData() {
     var y = calMonth.getFullYear(), mo = calMonth.getMonth();
     var first = new Date(y, mo, 1);
@@ -328,7 +370,10 @@
       ? '<div class="notice tap" data-act="health"><b>健康数据' + (impAge === null ? '还没导入过' : '已 ' + impAge + ' 天没导') + '</b><span>点此补齐 ›</span></div>'
       : '';
     var burnCardHtml = '<section class="card">' +
-      '<div class="card-t"><b>消耗与结余</b><span class="more">' + (burnInfo.source === 'health' ? '来自健康' : '按方案估算') + '</span></div>' +
+      '<div class="card-t"><b>消耗与结余</b><div class="card-t-r">' +
+        '<span class="more">' + (burnInfo.source === 'health' ? '来自健康' : '按方案估算') + '</span>' +
+        '<button class="link" data-act="def-detail">明细 ›</button>' +
+      '</div></div>' +
       '<div class="rows">' +
         '<div class="row"><span class="k">摄入</span><span class="v"><b>' + n0(selT.kcal) + '</b> kcal</span></div>' +
         '<div class="row"><span class="k">消耗</span><span class="v"><b>' + n0(burnInfo.total) + '</b> kcal</span></div>' +
@@ -1257,6 +1302,14 @@
         cursor = selDate;
         calMonth = S.parseKey(selDate);
         render();
+        break;
+      }
+      case 'def-detail': openDeficitDetail(); break;
+      case 'def-day': {
+        selDate = el.dataset.date;
+        cursor = selDate;
+        calMonth = S.parseKey(selDate);
+        closeSheet(); render();
         break;
       }
       case 'open-day': view = 'today'; cursor = selDate; render(); break;

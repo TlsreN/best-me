@@ -1,4 +1,4 @@
-const CACHE = 'zghd-v13';
+const CACHE = 'zghd-v14';
 const ASSETS = ['./', './index.html', './styles.css', './store.js', './ui.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
