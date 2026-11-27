@@ -259,6 +259,8 @@ input[type=number] { font-variant-numeric: tabular-nums; }
 .frow { display: flex; gap: 8px; }
 .frow > * { flex: 1; min-width: 0; }
 .sheet .primary { background: var(--ink); color: #fff; border-radius: 14px; padding: 13px; text-align: center; font-size: 14px; font-weight: 650; width: 100%; margin-top: 6px; }
+.file-btn { position: relative; display: block; cursor: pointer; }
+.file-btn input[type=file] { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; background: none; }
 .sheet .ghost { background: var(--soft); border-radius: 14px; padding: 12px; text-align: center; font-size: 13.5px; color: #3C3C41; width: 100%; }
 .sheet .danger { color: #B3423A; }
 .list-item { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }

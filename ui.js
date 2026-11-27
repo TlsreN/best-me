@@ -925,11 +925,35 @@
         '<div class="hint">上次导入：<b>' + last + '</b>。' +
         '快捷指令每天往 iCloud Drive 的 <code>health.csv</code> 追加一行；想起来时选这个文件，一次补齐全部日期。' +
         '格式：<code>日期,活动能量,静息能量,步数,运动分钟</code></div>' +
-        '<button class="primary" data-act="health-file">选择 CSV 文件（可多选）</button>' +
+        '<label class="primary file-btn">选择 CSV 文件（可多选）' +
+          '<input type="file" id="h-file" multiple>' +
+        '</label>' +
         '<label class="field">或粘贴文本<textarea id="h-text" rows="4" style="font:12px/1.5 ui-monospace,Menlo,monospace" placeholder="2026-11-13,412,1480,8342,35"></textarea></label>' +
         '<button class="ghost" data-act="health-import">导入粘贴的内容</button>' +
         '<div class="hint">按日期覆盖，重复导入不叠加；导入后这些天用「活动+静息」作为总消耗。</div>' +
       '</div>');
+
+    /* 原生文件输入：iOS 上不能在页面外 new 一个 input 再 click，必须用页面里真实存在的 */
+    var fi = q('#h-file');
+    if (fi) {
+      fi.addEventListener('change', function () {
+        var files = Array.prototype.slice.call(fi.files || []);
+        if (!files.length) return;
+        var texts = new Array(files.length);
+        var left = files.length;
+        files.forEach(function (f, i) {
+          var reader = new FileReader();
+          reader.onload = function () {
+            texts[i] = String(reader.result);
+            if (--left === 0) importHealthText(texts.join('\n'));
+          };
+          reader.onerror = function () {
+            if (--left === 0) importHealthText(texts.filter(Boolean).join('\n'));
+          };
+          reader.readAsText(f);
+        });
+      });
+    }
   }
 
   function importHealthText(text) {
@@ -1005,30 +1029,6 @@
         } catch (e) { alert('导入失败：文件格式不对'); }
       };
       reader.readAsText(file);
-    });
-    input.click();
-  }
-
-
-  /* 支持一次选多个文件（每天一个 txt 的情况） */
-  function pickHealthFile() {
-    var input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.accept = '.txt,.csv,text/plain';
-    input.addEventListener('change', function () {
-      var files = Array.prototype.slice.call(input.files || []);
-      if (!files.length) return;
-      var texts = new Array(files.length);
-      var left = files.length;
-      files.forEach(function (f, i) {
-        var reader = new FileReader();
-        reader.onload = function () {
-          texts[i] = String(reader.result);
-          if (--left === 0) importHealthText(texts.join('\n'));
-        };
-        reader.readAsText(f);
-      });
     });
     input.click();
   }
@@ -1282,7 +1282,6 @@
 
       case 'health': openHealth(); break;
       case 'health-import': importHealthText(q('#h-text').value || ''); break;
-      case 'health-file': pickHealthFile(); break;
       case 'backup': openBackup(); break;
       case 'about': openAbout(); break;
 
