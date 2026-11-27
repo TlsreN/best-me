@@ -450,7 +450,7 @@
     var rows = items.map(function (it, idx) {
       return '<div class="list-item">' +
         '<div class="nm">' + esc(it.name || '整餐') +
-          '<small>' + (it.grams !== null && it.grams !== undefined ? f1(it.grams) + ' g · ' : '') +
+          '<small>' + (it.grams !== null && it.grams !== undefined ? f1(it.grams) + ' ' + (it.unit || 'g') + ' · ' : '') +
           '碳' + f1(it.carbs) + ' 蛋' + f1(it.protein) + ' 脂' + f1(it.fat) + ' · ' + n0(it.kcal) + ' kcal</small></div>' +
         '<button class="del" data-act="item-edit" data-meal="' + meal.id + '" data-idx="' + idx + '" title="修改">✎</button>' +
         '<button class="del" data-act="item-del" data-meal="' + meal.id + '" data-idx="' + idx + '" title="删除">×</button>' +
@@ -466,9 +466,10 @@
           '<div><b>' + n0(t.kcal) + '</b><span>kcal</span></div>' +
         '</div>' +
         (items.length ? '<div class="items-box">' + rows + '</div>' : '') +
-        '<div class="two-actions">' +
-          '<button class="ghost" data-act="item-add" data-meal="' + meal.id + '">＋ 从食物库加一条</button>' +
-          '<button class="ghost" data-act="item-manual" data-meal="' + meal.id + '">＋ 手写一条</button>' +
+        '<div class="three-actions">' +
+          '<button class="ghost" data-act="item-add" data-meal="' + meal.id + '">＋ 食物库</button>' +
+          '<button class="ghost" data-act="item-temp" data-meal="' + meal.id + '">＋ 临时营养</button>' +
+          '<button class="ghost" data-act="item-manual" data-meal="' + meal.id + '">＋ 手写</button>' +
         '</div>' +
         '<div class="hint">合计按条目自动算；点 ✎ 修改（食物条目可切「直接填营养」），点 × 删除。</div>' +
       '</div>');
@@ -524,6 +525,7 @@
 
     var per100 = item ? item.per100 : (food ? S.per100Of(food) : null);
     gramsPer100 = per100;
+    var unit = (item && item.unit) || 'g';       /* 临时营养表可能是 ml */
     var showSeg = !!(item && per100);           /* 食物条目才能切「直接填营养」 */
     editorMode = per100 ? 'grams' : 'manual';
     var name = item ? (item.name || '整餐') : (food ? food.name : '手写一条');
@@ -546,11 +548,11 @@
             '</div>'
           : '') +
         (per100
-          ? '<div class="hint">每 100 g：碳 ' + f1(per100.carbs) + ' · 蛋 ' + f1(per100.protein) + ' · 脂 ' + f1(per100.fat) + ' · ' + n0(per100.kcal) + ' kcal</div>'
+          ? '<div class="hint">每 100 ' + unit + '：碳 ' + f1(per100.carbs) + ' · 蛋 ' + f1(per100.protein) + ' · 脂 ' + f1(per100.fat) + ' · ' + n0(per100.kcal) + ' kcal</div>'
           : '') +
 
         '<div id="g-block" class="editor-block" style="display:' + (editorMode === 'grams' ? 'flex' : 'none') + '">' +
-          '<label class="field">这次吃了多少 g<input type="number" step="1" id="g-grams" value="' + (grams === '' ? '' : f1(grams)) + '" placeholder="30"></label>' +
+          '<label class="field">这次吃了多少 ' + unit + '<input type="number" step="1" id="g-grams" value="' + (grams === '' ? '' : f1(grams)) + '" placeholder="30"></label>' +
           (hasScoop ? '<button class="ghost" data-act="g-scoop" data-g="' + food.scoopG + '">一' + esc(food.scoopLabel || '勺') + ' = ' + f1(food.scoopG) + ' g</button>' : '') +
           '<div class="hint" id="g-prev"></div>' +
         '</div>' +
@@ -602,6 +604,57 @@
     if (sync && kcalEl && !dirty) kcalEl.value = auto ? String(auto) : '';
     var k = dirty ? (num(kcalEl && kcalEl.value) || 0) : auto;
     box.textContent = '≈ ' + n0(k) + ' kcal' + (dirty ? '（手填）' : '（按 4/4/9 自动算）');
+  }
+
+  /* ---- 临时营养表：现场填每 100，不建档案 ---- */
+  function openTempEditor(mealId) {
+    openSheet('临时营养', '' +
+      '<div class="fields">' +
+        '<div class="hint">照包装上的营养成分表填「每 100」，再填这次吃了多少；不存食物库。</div>' +
+        '<label class="field">名称（选填）<input id="tp-name" placeholder="如 矿泉水" autocomplete="off"></label>' +
+        '<div class="frow">' +
+          '<label class="field">单位<select id="tp-unit"><option value="g">克 g</option><option value="ml">毫升 ml</option></select></label>' +
+          '<label class="field"><span>这次吃了多少 <em id="tp-amt-txt" style="font-style:normal">g</em></span><input type="number" step="1" id="tp-amount" placeholder="500"></label>' +
+        '</div>' +
+        '<div class="hint" id="tp-per-label">每 100 g 的营养</div>' +
+        '<div class="frow">' +
+          '<label class="field">热量 kcal<input type="number" step="0.1" id="tp-kcal" placeholder="0"></label>' +
+          '<label class="field">碳水 g<input type="number" step="0.1" id="tp-carb"></label>' +
+        '</div>' +
+        '<div class="frow">' +
+          '<label class="field">蛋白 g<input type="number" step="0.1" id="tp-pro"></label>' +
+          '<label class="field">脂肪 g<input type="number" step="0.1" id="tp-fat"></label>' +
+        '</div>' +
+        '<div class="hint" id="tp-prev"></div>' +
+        '<label class="tp-check"><input type="checkbox" id="tp-save"><span>存进食物库（下次直接选）</span></label>' +
+        '<button class="primary" data-act="temp-save" data-meal="' + mealId + '">保存</button>' +
+        '<button class="ghost" data-act="back-meal" data-meal="' + mealId + '">返回这一餐</button>' +
+      '</div>');
+
+    function unitOf() { return q('#tp-unit') ? q('#tp-unit').value : 'g'; }
+    function upd() {
+      var u = unitOf();
+      q('#tp-amt-txt').textContent = u;
+      q('#tp-per-label').textContent = '每 100 ' + u + ' 的营养';
+      previewTemp();
+    }
+    function previewTemp() {
+      var box = q('#tp-prev');
+      if (!box) return;
+      var amount = num(q('#tp-amount') && q('#tp-amount').value) || 0;
+      if (!amount) { box.textContent = '填「这次吃了多少」后自动算'; return; }
+      var k = amount / 100;
+      var kc = (num(q('#tp-kcal').value) || 0) * k;
+      var c = (num(q('#tp-carb').value) || 0) * k;
+      var p = (num(q('#tp-pro').value) || 0) * k;
+      var f = (num(q('#tp-fat').value) || 0) * k;
+      box.textContent = '≈ 碳 ' + f1(c) + ' · 蛋 ' + f1(p) + ' · 脂 ' + f1(f) + ' · ' + n0(kc) + ' kcal';
+    }
+    q('#tp-unit').addEventListener('change', upd);
+    ['#tp-amount', '#tp-kcal', '#tp-carb', '#tp-pro', '#tp-fat'].forEach(function (sel) {
+      q(sel).addEventListener('input', previewTemp);
+    });
+    upd();
   }
 
   /* ---- 自定义食物：卡片与编辑 ---- */
@@ -967,6 +1020,7 @@
         break;
 
       case 'item-add': openFoodPicker(el.dataset.meal); break;
+      case 'item-temp': openTempEditor(el.dataset.meal); break;
       case 'item-manual': openItemEditor(el.dataset.meal, null, null, true); break;
       case 'item-pick': openItemEditor(el.dataset.meal, el.dataset.id); break;
       case 'item-edit': openItemEditor(el.dataset.meal, null, el.dataset.idx); break;
@@ -1022,6 +1076,30 @@
           }
         }
         S.save(state); render(); openMeal(mid);
+        break;
+      }
+      case 'temp-save': {
+        var tmid = el.dataset.meal;
+        var amount = num(q('#tp-amount') && q('#tp-amount').value);
+        if (amount === null || amount <= 0) { alert('先填这次吃了多少'); break; }
+        var tunit = (q('#tp-unit') && q('#tp-unit').value) === 'ml' ? 'ml' : 'g';
+        var tname = ((q('#tp-name') && q('#tp-name').value) || '').trim();
+        var tItem = S.tempItem(tname, {
+          kcal: num(q('#tp-kcal').value) || 0,
+          carbs: num(q('#tp-carb').value) || 0,
+          protein: num(q('#tp-pro').value) || 0,
+          fat: num(q('#tp-fat').value) || 0
+        }, amount, tunit);
+        if (q('#tp-save') && q('#tp-save').checked) {
+          var nf = S.foodFromItem(tItem, tname || '临时');
+          nf.lastUsedAt = new Date().toISOString();
+          state.foods.push(nf);
+          tItem.foodId = nf.id;
+        }
+        var tday = dayOf(cursor, true);
+        var tmeal = tday.meals[tmid] || (tday.meals[tmid] = { items: [], note: '' });
+        tmeal.items.push(tItem);
+        S.save(state); render(); openMeal(tmid);
         break;
       }
       case 'item-del': {

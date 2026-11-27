@@ -4,7 +4,7 @@
 
   var KEY = 'zghd.v4';
   var LEGACY = ['zghd.v3', 'zghd.v2', 'zghd.v1'];
-  var VERSION = '0.11.5';
+  var VERSION = '0.12.0';
 
   var MEALS = [
     { id: 'breakfast', name: '早饭' },
@@ -212,6 +212,38 @@
       kcal: 0, carbs: 0, protein: 0, fat: 0
     };
     return setManualItem(seed, Object.assign({ name: name }, m || {}));
+  }
+
+  /* 临时营养表：按每 100 g / 100 ml 现场换算，不建食物档案 */
+  function tempItem(name, per100, amount, unit) {
+    var p = {
+      kcal: r1(nz(per100 && per100.kcal)),
+      carbs: r1(nz(per100 && per100.carbs)),
+      protein: r1(nz(per100 && per100.protein)),
+      fat: r1(nz(per100 && per100.fat))
+    };
+    var m = scalePer100(p, amount);
+    return {
+      id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      foodId: null,
+      name: name || '临时',
+      grams: nz(amount),
+      unit: unit === 'ml' ? 'ml' : 'g',
+      per100: p,
+      kcal: m.kcal, carbs: m.carbs, protein: m.protein, fat: m.fat
+    };
+  }
+
+  /* 把临时条目转成食物库档案（每 100 g 口径） */
+  function foodFromItem(item, name) {
+    var p = (item && item.per100) ? item.per100 : { kcal: 0, carbs: 0, protein: 0, fat: 0 };
+    var f = newFood();
+    f.name = name || (item && item.name) || '临时';
+    f.kcal100 = nz(p.kcal);
+    f.carbs100 = nz(p.carbs);
+    f.protein100 = nz(p.protein);
+    f.fat100 = nz(p.fat);
+    return f;
   }
 
   /* 环上刻度点：0% 在正上方，顺时针为正，返回 100×100 viewBox 坐标 */
@@ -514,6 +546,7 @@
         foodId: it.foodId || null,
         name: it.name || '',
         grams: grams,
+        unit: it.unit === 'ml' ? 'ml' : (it.unit === 'g' ? 'g' : null),
         per100: p,
         kcal: nz(it.kcal), carbs: nz(it.carbs), protein: nz(it.protein), fat: nz(it.fat)
       };
@@ -694,6 +727,7 @@
     newFood: newFood, per100Of: per100Of, foodMacros: foodMacros, makeItem: makeItem,
     recalcItem: recalcItem, mealTotals: mealTotals, sortFoods: sortFoods, hasMealData: hasMealData,
     manualItem: manualItem, setManualItem: setManualItem, ringDot: ringDot,
+    tempItem: tempItem, foodFromItem: foodFromItem,
     kjToKcal: kjToKcal, kcalToKj: kcalToKj,
     ma7: ma7, trend: trend, toCsv: toCsv, r1: r1,
     parseHealth: parseHealth, applyHealth: applyHealth, burnTotalOf: burnTotalOf, mergeState: mergeState
